@@ -2,42 +2,25 @@ cmake_minimum_required(VERSION 3.15)
 
 project(servo_calibration_tool)
 
-add_subdirectory(msg)
+find_package(ament_cmake REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(catix_messages REQUIRED)
+find_package(Qt5 REQUIRED COMPONENTS Widgets)
 
-find_package(Qt5Widgets REQUIRED)
-find_package(Qt5Core REQUIRED)
-find_package(catkin REQUIRED COMPONENTS
-    roscpp
-    rospy
-    std_msgs
-    catix_messages)
+qt5_wrap_cpp(QT_MOC_HEADERS src/ServoCalibrationToolWindow.h)
+qt5_wrap_ui(QT_UI_HEADERS src/servocalibrationtoolwindow.ui)
 
-qt5_wrap_cpp(QT_MOC_HEADERS
-    src/ServoCalibrationToolWindow.h)
+add_executable(servo_calibration_tool
+  src/main.cpp
+  src/ServoCalibrationTool.cpp
+  src/ServoCalibrationToolWindow.cpp
+  ${QT_MOC_HEADERS}
+  ${QT_UI_HEADERS})
+target_compile_features(servo_calibration_tool PRIVATE cxx_std_17)
+target_include_directories(servo_calibration_tool PRIVATE src ${CMAKE_CURRENT_BINARY_DIR})
+target_link_libraries(servo_calibration_tool Qt5::Widgets)
+ament_target_dependencies(servo_calibration_tool rclcpp std_msgs catix_messages)
 
-qt5_wrap_ui(QT_UI_HEADERS
-    src/servocalibrationtoolwindow.ui)
-
-include_directories(
-    ${CMAKE_CURRENT_BINARY_DIR}
-    ${CMAKE_CURRENT_SOURCE_DIR}) 
-
-include_directories(
-    src/
-    ${catkin_INCLUDE_DIRS}
-    ${Qt5Widgets_INCLUDE_DIRS})
-
-file(GLOB_RECURSE ALL_SOURCES "src/*.cpp")
-add_executable(servo_calibration_tool 
-    ${ALL_SOURCES} 
-    ${QT_MOC_HEADERS}
-    ${QT_UI_HEADERS}
-    ${QT_UI_SOURCES})
-
-target_link_libraries(servo_calibration_tool 
-    ${QT_LIBRARIES}
-    ${catkin_LIBRARIES}
-    Qt5::Widgets)
-
-add_dependencies(servo_calibration_tool 
-    catix_messages_generate_messages)
+install(TARGETS servo_calibration_tool DESTINATION lib/${PROJECT_NAME})
+ament_package()

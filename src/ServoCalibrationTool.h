@@ -2,32 +2,35 @@
 
 #include "ServoCalibrationToolWindow.h"
 
-#include <ros/ros.h>
+#include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/empty.hpp>
 
-#include <catix_messages/CalibrationLimitValue.h>
-#include <catix_messages/CalibrationPointValue.h>
-#include <catix_messages/SignalingChannelState.h>
-#include <catix_messages/ServoState.h>
+#include <catix_messages/msg/calibration_limit_value.hpp>
+#include <catix_messages/msg/calibration_point_value.hpp>
+#include <catix_messages/msg/signaling_channel_state.hpp>
+#include <catix_messages/msg/servo_state.hpp>
+
 
 //------------------------------------------------------------------------
 
 class ServoCalibrationTool 
 {
     public:
-        ServoCalibrationTool();
+        explicit ServoCalibrationTool(rclcpp::Node& node);
 
     private:
-        void connectWindow();
+        void connectPwmControls();
+        void connectAngleControl();
 
     private:
-        ros::NodeHandle node;
-        ros::Publisher publisherSignalingDrop;
-        ros::Publisher publisherCalibrationLowerLimitValue;
-        ros::Publisher publisherCalibrationUpperLimitValue;
-        ros::Publisher publisherCalibrationFirstPointValue;
-        ros::Publisher publisherCalibrationSecondPointValue;
-        ros::Publisher publisherServoState;
-        ros::Publisher publisherSignalingChannel;
+        rclcpp::Node& node;
+        rclcpp::Publisher<std_msgs::msg::Empty>::SharedPtr publisherSignalingDrop;
+        rclcpp::Publisher<catix_messages::msg::CalibrationLimitValue>::SharedPtr publisherCalibrationLowerLimitValue;
+        rclcpp::Publisher<catix_messages::msg::CalibrationLimitValue>::SharedPtr publisherCalibrationUpperLimitValue;
+        rclcpp::Publisher<catix_messages::msg::CalibrationPointValue>::SharedPtr publisherCalibrationFirstPointValue;
+        rclcpp::Publisher<catix_messages::msg::CalibrationPointValue>::SharedPtr publisherCalibrationSecondPointValue;
+        rclcpp::Publisher<catix_messages::msg::ServoState>::SharedPtr publisherServoState;
+        rclcpp::Publisher<catix_messages::msg::SignalingChannelState>::SharedPtr publisherSignalingChannel;
 
     private:
 

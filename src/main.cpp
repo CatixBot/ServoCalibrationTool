@@ -1,20 +1,35 @@
 #include "ServoCalibrationTool.h"
 
 #include <QApplication>
+#include <QMessageBox>
+#include <QTimer>
 
-int main(int argc, char** argv) 
+int main(int argc, char** argv)
 {
+    rclcpp::init(argc, argv);
     QApplication app(argc, argv);
+    auto node = std::make_shared<rclcpp::Node>("servo_calibration_tool");
 
-    ros::init(argc, argv, "ServoCalibrationTool");
-    if (!ros::master::check())
+    int result = 1;
+    try
     {
-        std::cerr << "ROS Master is not running" << std::endl;
-        return 1;
+        ServoCalibrationTool tool(*node);
+        QTimer rosTimer;
+        QObject::connect(&rosTimer, &QTimer::timeout, &app, [&app] {
+            if (!rclcpp::ok())
+            {
+                app.quit();
+            }
+        });
+        rosTimer.start(100);
+        result = app.exec();
+    }
+    catch (const std::exception& error)
+    {
+        RCLCPP_ERROR(node->get_logger(), "%s", error.what());
+        QMessageBox::critical(nullptr, QObject::tr("Calibration could not start"), error.what());
     }
 
-    ServoCalibrationTool servoCalibrationTool;
-
-	return app.exec();
+    rclcpp::shutdown();
+    return result;
 }
-

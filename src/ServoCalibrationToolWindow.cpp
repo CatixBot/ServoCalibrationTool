@@ -1,10 +1,7 @@
 #include "ServoCalibrationToolWindow.h"
 #include "ui_servocalibrationtoolwindow.h"
 
-double convertDegreesToRadians(double angleInDegrees)
-{
-    return angleInDegrees * M_PI / 180.0;
-}
+#include <QtMath>
 
 ServoCalibrationToolWindow::ServoCalibrationToolWindow(QWidget *parent)
     : QWidget(parent)
@@ -144,7 +141,7 @@ void ServoCalibrationToolWindow::connectServoGroup()
         }
 
         const size_t servoIndex = ui->servoIndexComboBox->currentIndex();
-        const double servoAngle = convertDegreesToRadians(dialValue);
+        const double servoAngle = qDegreesToRadians(static_cast<double>(dialValue));
         emit onServoAngle(servoIndex, servoAngle);
     });
 
@@ -161,7 +158,7 @@ void ServoCalibrationToolWindow::connectServoGroup()
         }
 
         const size_t servoIndex = ui->servoIndexComboBox->currentIndex();
-        const double servoAngle = convertDegreesToRadians(ui->servoAngleDial->value());
+        const double servoAngle = qDegreesToRadians(static_cast<double>(ui->servoAngleDial->value()));
         emit onServoAngle(servoIndex, servoAngle);
     });
 }
