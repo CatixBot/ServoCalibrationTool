@@ -13,15 +13,21 @@ int main(int argc, char** argv)
     int result = 1;
     try
     {
+        rclcpp::executors::SingleThreadedExecutor executor;
+        executor.add_node(node);
         ServoCalibrationTool tool(*node);
         QTimer rosTimer;
-        QObject::connect(&rosTimer, &QTimer::timeout, &app, [&app] {
-            if (!rclcpp::ok())
+        QObject::connect(&rosTimer, &QTimer::timeout, &app, [&] {
+            if (rclcpp::ok())
+            {
+                executor.spin_some();
+            }
+            else
             {
                 app.quit();
             }
         });
-        rosTimer.start(100);
+        rosTimer.start(20);
         result = app.exec();
     }
     catch (const std::exception& error)

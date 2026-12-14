@@ -5,160 +5,165 @@
 
 ServoCalibrationToolWindow::ServoCalibrationToolWindow(QWidget *parent)
     : QWidget(parent)
-    , ui(new Ui::ServoCalibrationToolWindow)
+    , ui(std::make_unique<Ui::ServoCalibrationToolWindow>())
 {
     ui->setupUi(this);
 
-    this->connectChannelGroup();
-    this->connectCalibrationGroup();
-    this->connectServoGroup();
+    connectChannelGroup();
+    connectCalibrationGroup();
+    connectServoGroup();
+    connect(ui->servoIndexComboBox, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
+        disarmControls();
+        resetCalibrationSteps();
+    });
+    connect(ui->pushButtonDropAll, &QPushButton::clicked, this, [this] {
+        disarmControls();
+        emit onDropAll();
+    });
+    connect(ui->saveButton, &QPushButton::clicked, this, &ServoCalibrationToolWindow::onSaveCalibration);
+
+    ui->pwmReadout->setText(tr("%1%").arg(ui->signalStrengthDial->value() / 100.0, 0, 'f', 2));
+    ui->angleReadout->setText(tr("%1°").arg(ui->servoAngleDial->value()));
+    resetCalibrationSteps();
 }
 
-ServoCalibrationToolWindow::~ServoCalibrationToolWindow()
+ServoCalibrationToolWindow::~ServoCalibrationToolWindow() = default;
+
+size_t ServoCalibrationToolWindow::selectedServo() const
 {
-    delete ui;
+    return static_cast<size_t>(ui->servoIndexComboBox->currentIndex());
+}
+
+void ServoCalibrationToolWindow::setSaveStatus(const QString& message, bool saving)
+{
+    ui->saveStatusLabel->setText(message);
+    ui->saveButton->setEnabled(!saving);
 }
 
 void ServoCalibrationToolWindow::connectChannelGroup()
 {
-    QObject::connect(ui->pushButtonDropAll, &QPushButton::pressed, [&]()
-    {
-        ui->signalingChannelCheckBox->setChecked(false);
-        ui->signalStrengthDial->setValue(0);
-
-        emit onDropAll();
-    });
-
-    QObject::connect(ui->signalStrengthDial, &QDial::valueChanged, [&](int dialValue)
-    {
-        if (!ui->signalingChannelCheckBox->isChecked())
+    connect(ui->signalStrengthDial, &QDial::valueChanged, this, [this](int value) {
+        ui->pwmReadout->setText(tr("%1%").arg(value / 100.0, 0, 'f', 2));
+        if (ui->signalingChannelCheckBox->isChecked())
         {
-            return;
+            sendPwm();
         }
-
-        const size_t channelIndex = ui->channelIndexComboBox->currentIndex();
-        const double signalStrength = static_cast<double>(dialValue) / 100;
-        emit onSignalStrength(channelIndex, signalStrength);
     });
-
-    QObject::connect(ui->signalStrengthDial, &QDial::valueChanged, [&](int dialValue)
-    {
-        const double signalStrength = static_cast<double>(dialValue) / 100;
-        this->ui->showSignalStrengthSpinBox->setValue(signalStrength);
-    });
-
-    QObject::connect(ui->signalingChannelCheckBox, &QCheckBox::toggled, [&](bool isChecked)
-    {
-        if (!isChecked)
+    connect(ui->signalingChannelCheckBox, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (enabled)
         {
-            return;
+            ui->servoAngleCheckBox->setChecked(false);
+            sendPwm();
         }
-
-        const size_t channelIndex = ui->channelIndexComboBox->currentIndex();
-        const double signalStrength = static_cast<double>(ui->signalStrengthDial->value()) / 100;
-        emit onSignalStrength(channelIndex, signalStrength);
+        else
+        {
+            lastPwm.reset();
+            updateCalibrationControls();
+        }
     });
 }
 
 void ServoCalibrationToolWindow::connectCalibrationGroup()
 {
-    QObject::connect(ui->firstPointButton, &QPushButton::released, [&]()
-    {
-        const size_t servoIndex = ui->servoIndexComboBox_2->currentIndex();
-
-        const auto signalStrength = ui->signalStrengthSpinBox->value();
-        const auto servoAngle = ui->servoAngleSpinBox->value();
-
-        emit onFirstPoint(servoIndex, signalStrength, servoAngle);
-    });
-
-    QObject::connect(ui->firstPointButton, &QPushButton::released, [&]()
-    {
+    connect(ui->firstPointButton, &QPushButton::clicked, this, [this] {
+        firstPwm = lastPwm;
+        firstAngle = ui->servoAngleSpinBox->value();
+        emit onFirstPoint(selectedServo(), *firstPwm, qDegreesToRadians(*firstAngle));
+        ui->calibrationTab->setTabEnabled(1, true);
+        ui->calibrationTab->setTabEnabled(2, false);
+        ui->calibrationTab->setTabEnabled(3, false);
         ui->calibrationTab->setCurrentIndex(1);
-        ui->secondPointPage->setEnabled(true);
+        updateCalibrationControls();
     });
-
-    QObject::connect(ui->secondPointButton, &QPushButton::released, [&]()
-    {
-        const size_t servoIndex = ui->servoIndexComboBox_2->currentIndex();
-
-        const auto signalStrength = ui->signalStrengthSpinBox_2->value();
-        const auto servoAngle = ui->servoAngleSpinBox_2->value();
-
-        emit onSecondPoint(servoIndex, signalStrength, servoAngle);
-    });
-
-    QObject::connect(ui->secondPointButton, &QPushButton::released, [&]()
-    {
+    connect(ui->secondPointButton, &QPushButton::clicked, this, [this] {
+        emit onSecondPoint(selectedServo(), *lastPwm, qDegreesToRadians(ui->servoAngleSpinBox_2->value()));
+        ui->calibrationTab->setTabEnabled(2, true);
+        ui->calibrationTab->setTabEnabled(3, false);
         ui->calibrationTab->setCurrentIndex(2);
-        ui->lowerLimitPage->setEnabled(true);
     });
-
-    QObject::connect(ui->lowerLimitButton, &QPushButton::released, [&]()
-    {
-        const size_t servoIndex = ui->servoIndexComboBox_2->currentIndex();
-        const auto signalStrength = ui->signalStrengthSpinBox_3->value();
-
-        emit onLowerLimit(servoIndex, signalStrength);
-    });
-
-    QObject::connect(ui->lowerLimitButton, &QPushButton::released, [&]()
-    {
+    connect(ui->lowerLimitButton, &QPushButton::clicked, this, [this] {
+        lowerPwm = lastPwm;
+        emit onLowerLimit(selectedServo(), *lowerPwm);
+        ui->calibrationTab->setTabEnabled(3, true);
         ui->calibrationTab->setCurrentIndex(3);
-        ui->upperLimitPage->setEnabled(true);
+        updateCalibrationControls();
     });
-
-    QObject::connect(ui->upperLimitButton, &QPushButton::released, [&]()
-    {
-        const size_t servoIndex = ui->servoIndexComboBox_2->currentIndex();
-        const auto signalStrength = ui->signalStrengthSpinBox_4->value();
-
-        emit onUpperLimit(servoIndex, signalStrength);
+    connect(ui->upperLimitButton, &QPushButton::clicked, this, [this] {
+        emit onUpperLimit(selectedServo(), *lastPwm);
+        resetCalibrationSteps();
     });
-
-    QObject::connect(ui->upperLimitButton, &QPushButton::released, [&]()
-    {
-        ui->calibrationTab->setCurrentIndex(0);
-        ui->secondPointPage->setEnabled(false);
-        ui->lowerLimitPage->setEnabled(false);
-        ui->upperLimitPage->setEnabled(false);
-    });
+    connect(ui->servoAngleSpinBox_2, qOverload<double>(&QDoubleSpinBox::valueChanged),
+        this, [this] { updateCalibrationControls(); });
 }
 
 void ServoCalibrationToolWindow::connectServoGroup()
 {
-    QObject::connect(ui->pushButtonDropAll, &QPushButton::pressed, [&]()
-    {
-        ui->servoAngeCheckBox->setChecked(false);
-        ui->servoAngleDial->setValue(0);
-    });
-
-    QObject::connect(ui->servoAngleDial, &QDial::valueChanged, [&](int dialValue)
-    {
-        if (!ui->servoAngeCheckBox->isChecked())
+    connect(ui->servoAngleDial, &QDial::valueChanged, this, [this](int value) {
+        ui->angleReadout->setText(tr("%1°").arg(value));
+        if (ui->servoAngleCheckBox->isChecked())
         {
-            return;
+            sendAngle();
         }
-
-        const size_t servoIndex = ui->servoIndexComboBox->currentIndex();
-        const double servoAngle = qDegreesToRadians(static_cast<double>(dialValue));
-        emit onServoAngle(servoIndex, servoAngle);
     });
-
-    QObject::connect(ui->servoAngleDial, &QDial::valueChanged, [&](int dialValue)
-    {
-        this->ui->showServoAngleSpinBox->setValue(dialValue);
-    });
-
-    QObject::connect(ui->servoAngeCheckBox, &QCheckBox::toggled, [&](bool isChecked)
-    {
-        if (!isChecked)
+    connect(ui->servoAngleCheckBox, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (enabled)
         {
-            return;
+            ui->signalingChannelCheckBox->setChecked(false);
+            sendAngle();
         }
-
-        const size_t servoIndex = ui->servoIndexComboBox->currentIndex();
-        const double servoAngle = qDegreesToRadians(static_cast<double>(ui->servoAngleDial->value()));
-        emit onServoAngle(servoIndex, servoAngle);
     });
+}
+
+void ServoCalibrationToolWindow::sendPwm()
+{
+    const double pwm = ui->signalStrengthDial->value() / 100.0;
+    if (pwm < 5.0)
+    {
+        lastPwm.reset();
+        updateCalibrationControls();
+        ui->lastPwmLabel->setText(tr("Set PWM to at least 5%."));
+        return;
+    }
+    lastPwm = pwm;
+    emit onSignalStrength(selectedServo(), *lastPwm);
+    updateCalibrationControls();
+}
+
+void ServoCalibrationToolWindow::sendAngle()
+{
+    emit onServoAngle(selectedServo(),
+        qDegreesToRadians(static_cast<double>(ui->servoAngleDial->value())));
+}
+
+void ServoCalibrationToolWindow::disarmControls()
+{
+    ui->signalingChannelCheckBox->setChecked(false);
+    ui->servoAngleCheckBox->setChecked(false);
+}
+
+void ServoCalibrationToolWindow::resetCalibrationSteps()
+{
+    firstPwm.reset();
+    firstAngle.reset();
+    lowerPwm.reset();
+    ui->servoAngleSpinBox->setValue(0);
+    ui->servoAngleSpinBox_2->setValue(0);
+    ui->calibrationTab->setCurrentIndex(0);
+    for (int step = 1; step < ui->calibrationTab->count(); ++step)
+    {
+        ui->calibrationTab->setTabEnabled(step, false);
+    }
+    updateCalibrationControls();
+}
+
+void ServoCalibrationToolWindow::updateCalibrationControls()
+{
+    ui->lastPwmLabel->setText(lastPwm
+        ? tr("Last sent PWM: %1%").arg(*lastPwm, 0, 'f', 2)
+        : tr("Enable PWM control to record a value."));
+    ui->firstPointButton->setEnabled(lastPwm.has_value());
+    ui->secondPointButton->setEnabled(lastPwm && firstPwm && firstAngle && *lastPwm != *firstPwm
+        && ui->servoAngleSpinBox_2->value() != *firstAngle);
+    ui->lowerLimitButton->setEnabled(lastPwm.has_value());
+    ui->upperLimitButton->setEnabled(lastPwm && lowerPwm && *lastPwm > *lowerPwm);
 }

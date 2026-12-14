@@ -4,9 +4,49 @@ ServoCalibrationTool::ServoCalibrationTool(rclcpp::Node& node)
     : node(node)
 {
     publisherServoState = node.create_publisher<catix_messages::msg::ServoState>("Catix/Servo", 1);
+    saveClient = node.create_client<std_srvs::srv::Trigger>("servo_node/save_calibration");
+    saveTimeout.setSingleShot(true);
+    QObject::connect(&window, &ServoCalibrationToolWindow::onSaveCalibration, &window,
+        [this] { saveCalibration(); });
+    QObject::connect(&saveTimeout, &QTimer::timeout, &window, [this] {
+        saveClient->remove_pending_request(*pendingSave);
+        pendingSave.reset();
+        window.setSaveStatus(QObject::tr("The robot did not confirm the save. You can try again."));
+    });
     connectPwmControls();
     connectAngleControl();
     window.show();
+}
+
+void ServoCalibrationTool::saveCalibration()
+{
+    using Trigger = std_srvs::srv::Trigger;
+    if (!saveClient->service_is_ready())
+    {
+        window.setSaveStatus(QObject::tr("Save service unavailable. Check that the servo node is running on the robot."));
+        return;
+    }
+
+    window.setSaveStatus(QObject::tr("Saving calibration on the robot…"), true);
+    try
+    {
+        auto request = saveClient->async_send_request(std::make_shared<Trigger::Request>(),
+            [this](rclcpp::Client<Trigger>::SharedFuture future) {
+                saveTimeout.stop();
+                pendingSave.reset();
+                const auto response = future.get();
+                const QString detail = QString::fromStdString(response->message);
+                window.setSaveStatus(response->success
+                    ? detail
+                    : QObject::tr("Save failed. %1").arg(detail));
+            });
+        pendingSave = request.request_id;
+        saveTimeout.start(8000);
+    }
+    catch (const std::exception& error)
+    {
+        window.setSaveStatus(QObject::tr("Save failed. %1").arg(QString::fromUtf8(error.what())));
+    }
 }
 
 void ServoCalibrationTool::connectPwmControls()
