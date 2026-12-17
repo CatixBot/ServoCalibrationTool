@@ -57,13 +57,19 @@ TEST_F(CalibrationWindowTest, ChangingServoDisarmsWithoutSendingMotion)
 {
     size_t pwmCommands = 0;
     size_t angleCommands = 0;
+    double lastAngle = 0.0;
     auto* picker = control<QComboBox>("servoIndexComboBox");
     auto* pwmEnabled = control<QCheckBox>("signalingChannelCheckBox");
     auto* angleEnabled = control<QCheckBox>("servoAngleCheckBox");
+    auto* angleDial = control<QDial>("servoAngleDial");
     QObject::connect(window.get(), &ServoCalibrationToolWindow::onSignalStrength,
         [&](size_t, double) { ++pwmCommands; });
     QObject::connect(window.get(), &ServoCalibrationToolWindow::onServoAngle,
-        [&](size_t, double) { ++angleCommands; });
+        [&](size_t index, double angle) {
+            EXPECT_EQ(index, 1u);
+            lastAngle = angle;
+            ++angleCommands;
+        });
 
     pwmEnabled->setChecked(true);
     EXPECT_EQ(pwmCommands, 0u);
@@ -79,13 +85,21 @@ TEST_F(CalibrationWindowTest, ChangingServoDisarmsWithoutSendingMotion)
     EXPECT_EQ(angleCommands, 0u);
 
     enablePwm(1100);
+    EXPECT_EQ(angleDial->value(), 0);
+    angleDial->setValue(-60);
+    EXPECT_EQ(control<QLabel>("angleReadout")->text(), QStringLiteral("-60°"));
+    EXPECT_EQ(angleCommands, 0u);
     angleEnabled->setChecked(true);
     EXPECT_FALSE(pwmEnabled->isChecked());
     EXPECT_FALSE(button("firstPointButton")->isEnabled());
     ASSERT_EQ(angleCommands, 1u);
+    EXPECT_NEAR(lastAngle, -std::acos(-1.0) / 3, 1e-12);
+    angleDial->setValue(30);
+    ASSERT_EQ(angleCommands, 2u);
+    EXPECT_NEAR(lastAngle, std::acos(-1.0) / 6, 1e-12);
     picker->setCurrentIndex(2);
     EXPECT_FALSE(angleEnabled->isChecked());
-    EXPECT_EQ(angleCommands, 1u);
+    EXPECT_EQ(angleCommands, 2u);
     EXPECT_EQ(pwmCommands, 2u);
 }
 
@@ -101,14 +115,14 @@ TEST_F(CalibrationWindowTest, RecordsSentPwmForSelectedServoAndConvertsAngles)
         [&](size_t index, double pwm, double angle) {
             EXPECT_EQ(index, 3u);
             EXPECT_DOUBLE_EQ(pwm, 11.5);
-            EXPECT_NEAR(angle, pi / 6, 1e-12);
+            EXPECT_NEAR(angle, -30.5 * pi / 180.0, 1e-12);
             ++points;
         });
     QObject::connect(window.get(), &ServoCalibrationToolWindow::onSecondPoint,
         [&](size_t index, double pwm, double angle) {
             EXPECT_EQ(index, 3u);
             EXPECT_DOUBLE_EQ(pwm, 13.0);
-            EXPECT_NEAR(angle, pi / 3, 1e-12);
+            EXPECT_NEAR(angle, -60.5 * pi / 180.0, 1e-12);
             ++points;
         });
     QObject::connect(window.get(), &ServoCalibrationToolWindow::onLowerLimit,
@@ -125,9 +139,9 @@ TEST_F(CalibrationWindowTest, RecordsSentPwmForSelectedServoAndConvertsAngles)
         });
 
     enablePwm(1150);
-    control<QDoubleSpinBox>("servoAngleSpinBox")->setValue(30.0);
+    control<QDoubleSpinBox>("servoAngleSpinBox")->setValue(-30.5);
     button("firstPointButton")->click();
-    control<QDoubleSpinBox>("servoAngleSpinBox_2")->setValue(60.0);
+    control<QDoubleSpinBox>("servoAngleSpinBox_2")->setValue(-60.5);
     EXPECT_FALSE(button("secondPointButton")->isEnabled());
 
     auto* dial = control<QDial>("signalStrengthDial");

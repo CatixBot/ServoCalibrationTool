@@ -50,12 +50,13 @@
           <attribute name="title"><string>Step 1</string></attribute>
           <layout class="QVBoxLayout" name="firstPointPageLayout">
            <item><widget class="QLabel" name="firstPointPageHint">
-            <property name="text"><string>Set PWM, then measure the resulting angle.</string></property>
+            <property name="text"><string>Set PWM, then measure the signed angle from the joint's zero position.</string></property>
             <property name="wordWrap"><bool>true</bool></property>
            </widget></item>
             <item><widget class="QLabel" name="servoAngleSpinBoxLabel"><property name="text"><string>Measured angle (°)</string></property></widget></item>
             <item><widget class="QDoubleSpinBox" name="servoAngleSpinBox">
              <property name="decimals"><number>1</number></property>
+             <property name="minimum"><double>-180.0</double></property>
              <property name="maximum"><double>180.0</double></property>
              <property name="suffix"><string>°</string></property>
             </widget></item>
@@ -74,6 +75,7 @@
             <item><widget class="QLabel" name="servoAngleSpinBox_2Label"><property name="text"><string>Measured angle (°)</string></property></widget></item>
             <item><widget class="QDoubleSpinBox" name="servoAngleSpinBox_2">
              <property name="decimals"><number>1</number></property>
+             <property name="minimum"><double>-180.0</double></property>
              <property name="maximum"><double>180.0</double></property>
              <property name="suffix"><string>°</string></property>
             </widget></item>
@@ -115,6 +117,7 @@
        <property name="title"><string>Test angle</string></property>
        <layout class="QVBoxLayout" name="angleLayout">
         <item><widget class="QDial" name="servoAngleDial">
+         <property name="minimum"><number>-180</number></property>
          <property name="maximum"><number>180</number></property>
          <property name="notchesVisible"><bool>true</bool></property>
         </widget></item>
